@@ -1,12 +1,12 @@
 """Notification Service API routes."""
 from fastapi import APIRouter, Depends, HTTPException, status
-from notification_service.app.schemas import (
+from app.schemas import (
     VerificationCodeRequest,
     PasswordResetEmailRequest,
     PasswordChangedRequest,
     MessageResponse,
 )
-from notification_service.app.email_adapter import get_email_adapter_acl
+from app.email_adapter import get_email_adapter_acl
 from shared.app.exceptions import ValidationError
 
 router = APIRouter(prefix="/notifications", tags=["Notifications"])

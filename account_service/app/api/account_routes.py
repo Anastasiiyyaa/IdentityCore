@@ -18,7 +18,7 @@ from shared.app.exceptions import (
     AuthorizationError,
     ValidationError,
 )
-from account_service.app.services.account_service import get_account_service
+from app.services.account_service import get_account_service
 from shared.app.security import decode_token
 from shared.app.models import UserRole
 

@@ -3,8 +3,10 @@ from typing import Optional
 from shared.app.schemas import UserCreate, UserUpdate, UserResponse
 from shared.app.models import User, UserRole
 from shared.app.exceptions import NotFoundError, ConflictError, AuthorizationError
-from account_service.app.repositories.account_repository import AccountRepository
+from app.repositories.account_repository import AccountRepository
+from app.repositories.account_repository import get_account_repository
 from shared.app.email_adapter import get_email_adapter
+from fastapi import Depends
 from shared.app.security import create_session_token
 from shared.app.redis_client import get_redis_client
 import json
@@ -264,7 +266,7 @@ class AccountService:
         await self.email_adapter.send_verification_code(email, code)
 
 
-async def get_account_service(repository=__import__("account_service.app.repositories.account_repository", fromlist=["get_account_repository"]).get_account_repository):
-    """Dependency for FastAPI to get account service."""
-    async for repo in repository():
-        yield AccountService(repo)
+async def get_account_service(
+    repository = Depends(get_account_repository),
+) -> "AccountService":
+    return AccountService(repository=repository)

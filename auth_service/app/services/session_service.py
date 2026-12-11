@@ -2,7 +2,7 @@
 from typing import Optional
 from shared.app.redis_client import get_redis_client
 from shared.app.config import get_settings
-from auth_service.app.config import SESSION_PREFIX, SESSION_TTL_SECONDS
+from app.config import SESSION_PREFIX, SESSION_TTL_SECONDS
 from shared.app.security import create_session_token
 
 

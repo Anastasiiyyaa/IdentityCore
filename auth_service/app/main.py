@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from shared.app.database import init_db, close_db
 from shared.app.redis_client import close_redis
-from auth_service.app.api import auth_routes
+from app.api import auth_routes
 
 
 @asynccontextmanager

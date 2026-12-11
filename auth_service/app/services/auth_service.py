@@ -3,7 +3,7 @@ from shared.app.schemas import LoginRequest, Token, UserResponse
 from shared.app.models import User
 from shared.app.security import verify_password, create_access_token
 from shared.app.exceptions import AuthenticationError, ValidationError
-from auth_service.app.services.session_service import get_session_service
+from app.services.session_service import get_session_service
 from shared.app.database import get_db_context
 from sqlalchemy import select
 

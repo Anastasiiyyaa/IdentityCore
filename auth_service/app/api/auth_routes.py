@@ -8,8 +8,8 @@ from shared.app.schemas import (
     MessageResponse,
 )
 from shared.app.exceptions import AuthenticationError, TokenError
-from auth_service.app.services.auth_service import get_auth_service
-from auth_service.app.services.session_service import get_session_service
+from app.services.auth_service import get_auth_service
+from app.services.session_service import get_session_service
 
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])

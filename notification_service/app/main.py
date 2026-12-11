@@ -1,7 +1,7 @@
 """Notification Service - FastAPI Application Entry Point."""
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from notification_service.app.routes import router as notification_router
+from app.routes import router as notification_router
 
 app = FastAPI(
     title="IdentityCore Notification Service",
