@@ -1,5 +1,6 @@
 """Account Controller - API Routes for user account management."""
 from fastapi import APIRouter, Depends, HTTPException, status, Header
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from typing import Annotated, Optional
 from shared.app.schemas import (
     UserCreate,
@@ -25,19 +26,27 @@ from shared.app.models import UserRole
 
 router = APIRouter(prefix="/account", tags=["Account Management"])
 
+bearer_scheme = HTTPBearer(auto_error=False)
+
 
 async def get_current_user_id(
+    credentials: Annotated[Optional[HTTPAuthorizationCredentials], Depends(bearer_scheme)] = None,
     authorization: Annotated[Optional[str], Header()] = None,
 ) -> int:
     """Extract user ID from JWT token."""
-    if not authorization or not authorization.startswith("Bearer "):
+    token = None
+    if credentials and credentials.scheme.lower() == "bearer":
+        token = credentials.credentials
+    elif authorization and authorization.startswith("Bearer "):
+        token = authorization[7:]
+
+    if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authorization header required",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    
-    token = authorization[7:]
+
     try:
         token_data = decode_token(token)
         return token_data.user_id
@@ -50,17 +59,23 @@ async def get_current_user_id(
 
 
 async def get_current_user_role(
+    credentials: Annotated[Optional[HTTPAuthorizationCredentials], Depends(bearer_scheme)] = None,
     authorization: Annotated[Optional[str], Header()] = None,
 ) -> UserRole:
     """Extract user role from JWT token."""
-    if not authorization or not authorization.startswith("Bearer "):
+    token = None
+    if credentials and credentials.scheme.lower() == "bearer":
+        token = credentials.credentials
+    elif authorization and authorization.startswith("Bearer "):
+        token = authorization[7:]
+
+    if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authorization header required",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    
-    token = authorization[7:]
+
     try:
         token_data = decode_token(token)
         return token_data.role

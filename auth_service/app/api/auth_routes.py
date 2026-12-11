@@ -1,5 +1,6 @@
 """Auth Controller - API Routes for authentication."""
 from fastapi import APIRouter, Depends, HTTPException, status, Header, Response
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from typing import Annotated, Optional
 from shared.app.schemas import (
     LoginRequest,
@@ -14,12 +15,17 @@ from app.services.session_service import get_session_service
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
+bearer_scheme = HTTPBearer(auto_error=False)
+
 
 async def get_session_token(
+    credentials: Annotated[Optional[HTTPAuthorizationCredentials], Depends(bearer_scheme)] = None,
     authorization: Annotated[Optional[str], Header()] = None,
     x_session_token: Annotated[Optional[str], Header(alias="X-Session-Token")] = None,
 ) -> str:
     """Extract session token from Authorization header or X-Session-Token header."""
+    if credentials and credentials.scheme.lower() == "bearer" and credentials.credentials:
+        return credentials.credentials
     if authorization and authorization.startswith("Bearer "):
         return authorization[7:]
     if x_session_token:
