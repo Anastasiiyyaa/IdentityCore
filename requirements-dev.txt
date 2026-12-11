@@ -1,0 +1,6 @@
+pytest==8.2.2
+httpx==0.27.0
+-r shared/requirements.txt
+-r auth_service/requirements.txt
+-r account_service/requirements.txt
+-r notification_service/requirements.txt
