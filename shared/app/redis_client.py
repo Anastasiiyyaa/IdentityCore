@@ -1,9 +1,12 @@
 """Redis client configuration."""
+
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+
 import redis.asyncio as redis
 from redis.asyncio import Redis
-from shared.app.config import get_settings
 
+from shared.app.config import get_settings
 
 settings = get_settings()
 
@@ -32,7 +35,7 @@ async def close_redis() -> None:
 
 
 @asynccontextmanager
-async def get_redis() -> Redis:
+async def get_redis() -> AsyncIterator[Redis]:
     """Context manager for Redis connection."""
     client = get_redis_client()
     try:

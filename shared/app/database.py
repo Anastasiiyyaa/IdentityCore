@@ -1,14 +1,17 @@
 """Database configuration with SQLAlchemy 2.0 async."""
+
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+
 from sqlalchemy.ext.asyncio import (
-    AsyncSession,
     AsyncEngine,
-    create_async_engine,
+    AsyncSession,
     async_sessionmaker,
+    create_async_engine,
 )
 from sqlalchemy.orm import DeclarativeBase
-from shared.app.config import get_settings
 
+from shared.app.config import get_settings
 
 settings = get_settings()
 
@@ -32,10 +35,11 @@ async_session_maker = async_sessionmaker(
 
 class Base(DeclarativeBase):
     """Base class for all SQLAlchemy models."""
+
     pass
 
 
-async def get_db() -> AsyncSession:
+async def get_db() -> AsyncIterator[AsyncSession]:
     """Dependency for FastAPI to get database session."""
     async with async_session_maker() as session:
         try:
@@ -49,7 +53,7 @@ async def get_db() -> AsyncSession:
 
 
 @asynccontextmanager
-async def get_db_context() -> AsyncSession:
+async def get_db_context() -> AsyncIterator[AsyncSession]:
     """Context manager for database session outside of FastAPI dependencies."""
     async with async_session_maker() as session:
         try:

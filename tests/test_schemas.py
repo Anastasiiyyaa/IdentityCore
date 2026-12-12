@@ -1,15 +1,10 @@
 """Basic tests for Pydantic schemas."""
-import os
-import sys
+
 import pytest
 from pydantic import ValidationError
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-if ROOT not in sys.path:
-    sys.path.insert(0, ROOT)
-
-from shared.app.schemas import UserCreate, LoginRequest, AdminPasswordResetRequest
 from shared.app.models import UserRole
+from shared.app.schemas import AdminPasswordResetRequest, LoginRequest, UserCreate
 
 
 def test_user_create_valid():

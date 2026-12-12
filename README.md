@@ -49,7 +49,7 @@
 - **Participant** — после подтверждения email (авто-переход `visitor -> participant`): логин, `GET/PUT /profile`.
 - **Support** — сброс пароля админом (`POST /admin/reset-password`). Роль создаётся/назначается через CLI:
   ```bash
-  docker compose exec account-service python -m app.cli create-support \
+  docker compose exec account-service python -m account_app.cli create-support \
     --email support@example.com --password 'StrongPass123!'
   ```
 

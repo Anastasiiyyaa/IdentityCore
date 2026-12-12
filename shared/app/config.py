@@ -1,7 +1,9 @@
 """Shared configuration using Pydantic Settings."""
+
 from functools import lru_cache
-from pydantic_settings import BaseSettings, SettingsConfigDict
+
 from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -16,52 +18,34 @@ class Settings(BaseSettings):
     # Database (owned by account_service)
     database_url: str = Field(
         default="postgresql+asyncpg://identity_user:identity_pass@localhost:5432/identity_db",
-        alias="DATABASE_URL"
+        alias="DATABASE_URL",
     )
 
     # Redis for sessions (owned by auth_service)
-    redis_url: str = Field(
-        default="redis://:redis_pass@localhost:6379/0",
-        alias="REDIS_URL"
-    )
+    redis_url: str = Field(default="redis://:redis_pass@localhost:6379/0", alias="REDIS_URL")
 
     # Redis for account ephemeral data (reset tokens, verification codes)
     account_redis_url: str = Field(
-        default="redis://:redis_pass@localhost:6379/1",
-        alias="ACCOUNT_REDIS_URL"
+        default="redis://:redis_pass@localhost:6379/1", alias="ACCOUNT_REDIS_URL"
     )
 
     # Session lifetime
-    access_token_expire_minutes: int = Field(
-        default=30,
-        alias="ACCESS_TOKEN_EXPIRE_MINUTES"
-    )
+    access_token_expire_minutes: int = Field(default=30, alias="ACCESS_TOKEN_EXPIRE_MINUTES")
 
     # Internal service-to-service authentication
     internal_api_token: str = Field(
-        default="change-me-internal-service-token",
-        alias="INTERNAL_API_TOKEN"
+        default="change-me-internal-service-token", alias="INTERNAL_API_TOKEN"
     )
 
     # Service discovery (internal HTTP endpoints)
-    auth_service_url: str = Field(
-        default="http://localhost:8001",
-        alias="AUTH_SERVICE_URL"
-    )
-    account_service_url: str = Field(
-        default="http://localhost:8002",
-        alias="ACCOUNT_SERVICE_URL"
-    )
+    auth_service_url: str = Field(default="http://localhost:8001", alias="AUTH_SERVICE_URL")
+    account_service_url: str = Field(default="http://localhost:8002", alias="ACCOUNT_SERVICE_URL")
     notification_service_url: str = Field(
-        default="http://localhost:8003",
-        alias="NOTIFICATION_SERVICE_URL"
+        default="http://localhost:8003", alias="NOTIFICATION_SERVICE_URL"
     )
 
     # Public frontend base URL (used to build password-reset links)
-    frontend_url: str = Field(
-        default="http://localhost:3000",
-        alias="FRONTEND_URL"
-    )
+    frontend_url: str = Field(default="http://localhost:3000", alias="FRONTEND_URL")
 
     # SMTP (Yandex) - used only by notification_service
     smtp_host: str = Field(default="smtp.yandex.ru", alias="SMTP_HOST")

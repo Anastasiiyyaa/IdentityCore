@@ -1,20 +1,24 @@
 """Shared SQLAlchemy models."""
+
 import enum
 from datetime import datetime
+
 from sqlalchemy import (
-    String,
     DateTime,
     Enum,
     ForeignKey,
-    func,
+    String,
     UniqueConstraint,
+    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
+
 from shared.app.database import Base
 
 
 class UserRole(str, enum.Enum):
     """User roles in the system."""
+
     VISITOR = "visitor"
     PARTICIPANT = "participant"
     SUPPORT = "support"
@@ -22,12 +26,14 @@ class UserRole(str, enum.Enum):
 
 class ContactType(str, enum.Enum):
     """Types of user contact channels."""
+
     EMAIL = "email"
     PHONE = "phone"
 
 
 class User(Base):
     """User model."""
+
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
@@ -53,9 +59,7 @@ class User(Base):
         nullable=False,
     )
 
-    __table_args__ = (
-        UniqueConstraint("email", name="uq_users_email"),
-    )
+    __table_args__ = (UniqueConstraint("email", name="uq_users_email"),)
 
     def __repr__(self) -> str:
         return f"<User(id={self.id}, email={self.email}, role={self.role})>"
@@ -63,6 +67,7 @@ class User(Base):
 
 class Contact(Base):
     """Contact channel (email/phone) belonging to a user."""
+
     __tablename__ = "contacts"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)

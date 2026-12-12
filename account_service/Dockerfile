@@ -20,8 +20,8 @@ RUN sed -i 's|^-e ../shared.*$||' /app/requirements.txt && \
     pip install --no-cache-dir -r /app/requirements.txt
 
 # Copy application code
-COPY account_service/app /app/app
+COPY account_service/account_app /app/account_app
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "account_app.main:app", "--host", "0.0.0.0", "--port", "8000"]

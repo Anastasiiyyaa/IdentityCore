@@ -1,0 +1,47 @@
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = [".", "auth_service", "account_service", "notification_service"]
+addopts = "-ra --strict-markers"
+norecursedirs = [".git", "__pycache__", ".venv", "venv", "build", "dist"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["."]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = [
+    "fastapi.Depends",
+    "fastapi.Header",
+    "fastapi.Query",
+    "fastapi.Path",
+    "fastapi.Body",
+    "fastapi.Form",
+    "fastapi.File",
+    "fastapi.Security",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["shared", "auth_app", "account_app", "notification_app"]
+
+[tool.mypy]
+python_version = "3.11"
+mypy_path = ".:auth_service:account_service:notification_service"
+files = [
+    "shared",
+    "auth_service/auth_app",
+    "account_service/account_app",
+    "notification_service/notification_app",
+]
+plugins = ["pydantic.mypy", "sqlalchemy.ext.mypy.plugin"]
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+
+[[tool.mypy.overrides]]
+module = ["passlib.*", "aiosmtplib.*", "fakeredis.*", "testcontainers.*", "docker.*"]
+ignore_missing_imports = true

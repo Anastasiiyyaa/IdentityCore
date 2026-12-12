@@ -17,8 +17,8 @@ RUN sed -i 's|^-e ../shared.*$||' /app/requirements.txt && \
     pip install --no-cache-dir -r /app/requirements.txt
 
 # Copy application code
-COPY notification_service/app /app/app
+COPY notification_service/notification_app /app/notification_app
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "notification_app.main:app", "--host", "0.0.0.0", "--port", "8000"]
