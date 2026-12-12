@@ -1,19 +1,31 @@
-"""Auth Controller - API Routes for authentication."""
-from fastapi import APIRouter, Depends, HTTPException, status, Header, Response
+"""Auth Controller - API Routes for authentication.
+
+The controller orchestrates account_service (credential verification, profile
+lookups) and the Session Token Service (Redis). Clients receive an opaque
+session token and use it as a Bearer token.
+"""
+from fastapi import APIRouter, Depends, HTTPException, status, Header
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from typing import Annotated, Optional
 from shared.app.schemas import (
     LoginRequest,
     Token,
     UserResponse,
+    SessionData,
     MessageResponse,
 )
 from shared.app.exceptions import AuthenticationError, TokenError
+from shared.app.internal_auth import require_internal_token
 from app.services.auth_service import get_auth_service
-from app.services.session_service import get_session_service
 
 
-router = APIRouter(prefix="/auth", tags=["Authentication"])
+router = APIRouter(tags=["Authentication"])
+
+internal_router = APIRouter(
+    prefix="/internal",
+    tags=["Internal"],
+    dependencies=[Depends(require_internal_token)],
+)
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -38,7 +50,7 @@ async def get_session_token(
     response_model=Token,
     status_code=status.HTTP_200_OK,
     summary="User login",
-    description="Authenticate user with email and password. Returns JWT access token and creates session.",
+    description="Authenticate user with email and password. Returns an opaque session token stored in Redis.",
     responses={
         200: {"description": "Successful login"},
         401: {"description": "Invalid credentials"},
@@ -94,12 +106,10 @@ async def logout_all(
     auth_service=Depends(get_auth_service),
 ) -> MessageResponse:
     """Logout from all devices endpoint."""
-    session_service = get_session_service()
-    session_data = await session_service.validate_token(session_token)
-    
+    session_data = await auth_service.session_service.validate_token(session_token)
     if not session_data:
         raise TokenError("Session not found or expired")
-    
+
     count = await auth_service.logout_all(session_data["user_id"])
     return MessageResponse(message=f"Logged out from {count} device(s)")
 
@@ -131,7 +141,7 @@ async def get_current_user(
     response_model=MessageResponse,
     status_code=status.HTTP_200_OK,
     summary="Refresh session",
-    description="Extend session expiry by 30 minutes.",
+    description="Extend session expiry.",
     responses={
         200: {"description": "Session refreshed"},
         401: {"description": "Invalid or expired session"},
@@ -146,3 +156,37 @@ async def refresh_session(
     if not new_token:
         raise TokenError("Session not found or expired")
     return MessageResponse(message="Session refreshed")
+
+
+@internal_router.post(
+    "/introspect",
+    response_model=SessionData,
+    status_code=status.HTTP_200_OK,
+    summary="Introspect session token",
+    description="Internal: validate a session token for other microservices.",
+)
+async def introspect_session(
+    session_token: Annotated[str, Depends(get_session_token)],
+    auth_service=Depends(get_auth_service),
+) -> SessionData:
+    """Validate an opaque session token (service-to-service)."""
+    session_data = await auth_service.session_service.validate_token(session_token)
+    if not session_data:
+        raise TokenError("Session not found or expired")
+    return SessionData.model_validate(session_data)
+
+
+@internal_router.post(
+    "/sessions/revoke/{user_id}",
+    response_model=MessageResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Revoke all sessions of a user",
+    description="Internal: invalidate every active session for a user.",
+)
+async def revoke_user_sessions(
+    user_id: int,
+    auth_service=Depends(get_auth_service),
+) -> MessageResponse:
+    """Revoke all sessions for a user (service-to-service)."""
+    count = await auth_service.logout_all(user_id)
+    return MessageResponse(message=f"Revoked {count} session(s)")

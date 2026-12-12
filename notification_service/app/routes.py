@@ -1,5 +1,5 @@
-"""Notification Service API routes."""
-from fastapi import APIRouter, Depends, HTTPException, status
+"""Notification Service API routes (internal service-to-service)."""
+from fastapi import APIRouter, Depends, status
 from app.schemas import (
     VerificationCodeRequest,
     PasswordResetEmailRequest,
@@ -7,9 +7,14 @@ from app.schemas import (
     MessageResponse,
 )
 from app.email_adapter import get_email_adapter_acl
-from shared.app.exceptions import ValidationError
+from shared.app.internal_auth import require_internal_token
 
-router = APIRouter(prefix="/notifications", tags=["Notifications"])
+
+router = APIRouter(
+    prefix="/notifications",
+    tags=["Notifications"],
+    dependencies=[Depends(require_internal_token)],
+)
 
 
 @router.post(
@@ -24,11 +29,8 @@ async def send_verification_code(
     adapter=Depends(get_email_adapter_acl),
 ) -> MessageResponse:
     """Send verification code email."""
-    try:
-        await adapter.send_verification_code(payload.email, payload.code)
-        return MessageResponse(message="Verification code sent")
-    except ValidationError as e:
-        raise HTTPException(status_code=e.status_code, detail=e.detail)
+    await adapter.send_verification_code(payload.email, payload.code)
+    return MessageResponse(message="Verification code sent")
 
 
 @router.post(
@@ -43,11 +45,8 @@ async def send_password_reset(
     adapter=Depends(get_email_adapter_acl),
 ) -> MessageResponse:
     """Send password reset email."""
-    try:
-        await adapter.send_password_reset(payload.email, payload.reset_link)
-        return MessageResponse(message="Password reset email sent")
-    except ValidationError as e:
-        raise HTTPException(status_code=e.status_code, detail=e.detail)
+    await adapter.send_password_reset(payload.email, payload.reset_link)
+    return MessageResponse(message="Password reset email sent")
 
 
 @router.post(
@@ -62,8 +61,5 @@ async def send_password_changed(
     adapter=Depends(get_email_adapter_acl),
 ) -> MessageResponse:
     """Send password changed notification."""
-    try:
-        await adapter.send_password_changed_notification(payload.email)
-        return MessageResponse(message="Password changed notification sent")
-    except ValidationError as e:
-        raise HTTPException(status_code=e.status_code, detail=e.detail)
+    await adapter.send_password_changed_notification(payload.email)
+    return MessageResponse(message="Password changed notification sent")

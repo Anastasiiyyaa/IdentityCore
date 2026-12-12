@@ -42,12 +42,17 @@ class Token(BaseModel):
     expires_in: int
 
 
-class TokenData(BaseModel):
-    """Token payload schema."""
+class SessionData(BaseModel):
+    """Validated session payload returned by auth introspection."""
     user_id: int
-    email: str
+    email: EmailStr
     role: UserRole
-    exp: int
+
+
+class InternalCredentials(BaseModel):
+    """Credentials passed from auth_service to account_service (service-to-service)."""
+    email: EmailStr
+    password: str = Field(min_length=1)
 
 
 class LoginRequest(BaseModel):

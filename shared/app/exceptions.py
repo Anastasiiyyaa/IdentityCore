@@ -56,3 +56,21 @@ class TokenError(HTTPException):
             detail=detail,
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+
+class ServiceUnavailableError(HTTPException):
+    """Raised when a required dependency (Redis, another service) is unavailable."""
+    def __init__(self, detail: str = "Service temporarily unavailable"):
+        super().__init__(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=detail,
+        )
+
+
+class UpstreamServiceError(HTTPException):
+    """Raised when an upstream microservice responds with an unexpected error."""
+    def __init__(self, detail: str = "Upstream service error"):
+        super().__init__(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=detail,
+        )

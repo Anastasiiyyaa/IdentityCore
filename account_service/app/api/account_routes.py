@@ -1,7 +1,6 @@
 """Account Controller - API Routes for user account management."""
-from fastapi import APIRouter, Depends, HTTPException, status, Header
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from typing import Annotated, Optional
+from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Annotated
 from shared.app.schemas import (
     UserCreate,
     UserUpdate,
@@ -13,87 +12,13 @@ from shared.app.schemas import (
     VerificationCodeConfirm,
     MessageResponse,
 )
-from shared.app.exceptions import (
-    NotFoundError,
-    ConflictError,
-    AuthorizationError,
-    ValidationError,
-)
-from app.services.account_service import get_account_service
-from shared.app.security import decode_token
+from shared.app.exceptions import NotFoundError, ConflictError
 from shared.app.models import UserRole
+from app.services.account_service import get_account_service
+from app.api.dependencies import get_current_user_id, require_role
 
 
-router = APIRouter(prefix="/account", tags=["Account Management"])
-
-bearer_scheme = HTTPBearer(auto_error=False)
-
-
-async def get_current_user_id(
-    credentials: Annotated[Optional[HTTPAuthorizationCredentials], Depends(bearer_scheme)] = None,
-    authorization: Annotated[Optional[str], Header()] = None,
-) -> int:
-    """Extract user ID from JWT token."""
-    token = None
-    if credentials and credentials.scheme.lower() == "bearer":
-        token = credentials.credentials
-    elif authorization and authorization.startswith("Bearer "):
-        token = authorization[7:]
-
-    if not token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authorization header required",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    try:
-        token_data = decode_token(token)
-        return token_data.user_id
-    except ValueError as e:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-
-async def get_current_user_role(
-    credentials: Annotated[Optional[HTTPAuthorizationCredentials], Depends(bearer_scheme)] = None,
-    authorization: Annotated[Optional[str], Header()] = None,
-) -> UserRole:
-    """Extract user role from JWT token."""
-    token = None
-    if credentials and credentials.scheme.lower() == "bearer":
-        token = credentials.credentials
-    elif authorization and authorization.startswith("Bearer "):
-        token = authorization[7:]
-
-    if not token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authorization header required",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    try:
-        token_data = decode_token(token)
-        return token_data.role
-    except ValueError as e:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-
-def require_role(required_roles: list[UserRole]):
-    """Dependency factory for role-based access control."""
-    async def role_checker(role: Annotated[UserRole, Depends(get_current_user_role)]) -> UserRole:
-        if role not in required_roles:
-            raise AuthorizationError(f"Required role: {[r.value for r in required_roles]}")
-        return role
-    return role_checker
+router = APIRouter(tags=["Account Management"])
 
 
 @router.post(
@@ -176,10 +101,6 @@ async def update_profile(
     status_code=status.HTTP_200_OK,
     summary="Request password reset",
     description="Send password reset link to user's email.",
-    responses={
-        200: {"description": "Reset email sent (if email exists)"},
-        422: {"description": "Validation error"},
-    },
 )
 async def request_password_reset(
     request: PasswordResetRequest,
@@ -245,10 +166,6 @@ async def admin_reset_password(
     status_code=status.HTTP_200_OK,
     summary="Request verification code",
     description="Send new verification code to user's email.",
-    responses={
-        200: {"description": "Verification code sent"},
-        422: {"description": "Validation error"},
-    },
 )
 async def request_verification(
     request: VerificationCodeRequest,

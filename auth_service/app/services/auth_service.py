@@ -1,125 +1,68 @@
 """Auth Service - Business logic for authentication."""
 from shared.app.schemas import LoginRequest, Token, UserResponse
-from shared.app.models import User
-from shared.app.security import verify_password, create_access_token
-from shared.app.exceptions import AuthenticationError, ValidationError
+from shared.app.exceptions import AuthenticationError
 from app.services.session_service import get_session_service
-from shared.app.database import get_db_context
-from sqlalchemy import select
+from app.clients.account_client import get_account_client
+from app.config import SESSION_TTL_SECONDS
 
 
 class AuthService:
-    """Authentication service handling login, logout, token management."""
+    """Authentication service handling login, logout, token management.
+
+    Credentials are verified by calling account_service (the owner of the users
+    database). Sessions are stored in Redis and returned to the client as opaque
+    session tokens.
+    """
 
     def __init__(self):
         self.session_service = get_session_service()
+        self.account_client = get_account_client()
 
     async def authenticate(self, credentials: LoginRequest) -> Token:
-        """Authenticate user and create session + access token.
-        
-        Args:
-            credentials: Login credentials (email, password)
-            
-        Returns:
-            Token with access_token and session info
-            
-        Raises:
-            AuthenticationError: If credentials are invalid
-        """
-        async with get_db_context() as db:
-            # Find user by email
-            result = await db.execute(
-                select(User).where(User.email == credentials.email)
-            )
-            user = result.scalar_one_or_none()
-            
-            if not user:
-                raise AuthenticationError("Invalid email or password")
-            
-            if not user.is_active:
-                raise AuthenticationError("Account is deactivated")
-            
-            # Verify password
-            if not verify_password(credentials.password, user.hashed_password):
-                raise AuthenticationError("Invalid email or password")
-            
-            # Create session in Redis
-            session_token = await self.session_service.create_session(
-                user_id=user.id,
-                email=user.email,
-                role=user.role.value,
-            )
-            
-            # Create JWT access token
-            access_token = create_access_token(
-                user_id=user.id,
-                email=user.email,
-                role=user.role,
-            )
-            
-            return Token(
-                access_token=access_token,
-                token_type="bearer",
-                expires_in=1800,  # 30 minutes
-            )
+        """Authenticate user via account_service and create a session."""
+        user = await self.account_client.authenticate(
+            credentials.email, credentials.password
+        )
+        if not user:
+            raise AuthenticationError("Invalid email or password")
+
+        if not user["is_active"]:
+            raise AuthenticationError("Account is deactivated")
+
+        session_token = await self.session_service.create_session(
+            user_id=user["id"],
+            email=user["email"],
+            role=user["role"],
+        )
+
+        return Token(
+            access_token=session_token,
+            token_type="bearer",
+            expires_in=SESSION_TTL_SECONDS,
+        )
 
     async def logout(self, session_token: str) -> bool:
-        """Logout user by deleting session.
-        
-        Args:
-            session_token: Session token to invalidate
-            
-        Returns:
-            True if session was deleted
-        """
+        """Logout user by deleting session."""
         return await self.session_service.delete_session(session_token)
 
     async def logout_all(self, user_id: int) -> int:
-        """Logout user from all devices.
-        
-        Args:
-            user_id: User's ID
-            
-        Returns:
-            Number of sessions deleted
-        """
+        """Logout user from all devices."""
         return await self.session_service.delete_all_user_sessions(user_id)
 
     async def validate_session(self, session_token: str) -> UserResponse | None:
-        """Validate session token and return user info.
-        
-        Args:
-            session_token: Session token
-            
-        Returns:
-            UserResponse if valid, None otherwise
-        """
+        """Validate session token and return the current user profile."""
         session_data = await self.session_service.validate_token(session_token)
-        
         if not session_data:
             return None
-        
-        # Get fresh user data from DB
-        async with get_db_context() as db:
-            result = await db.execute(
-                select(User).where(User.id == session_data["user_id"])
-            )
-            user = result.scalar_one_or_none()
-            
-            if not user or not user.is_active:
-                return None
-            
-            return UserResponse.model_validate(user)
+
+        user = await self.account_client.get_user(session_data["user_id"])
+        if not user or not user["is_active"]:
+            return None
+
+        return UserResponse.model_validate(user)
 
     async def refresh_session(self, session_token: str) -> str | None:
-        """Refresh session expiry.
-        
-        Args:
-            session_token: Current session token
-            
-        Returns:
-            Refreshed token or None if invalid
-        """
+        """Refresh session expiry."""
         return await self.session_service.refresh_session(session_token)
 
 

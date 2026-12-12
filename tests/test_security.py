@@ -7,8 +7,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from shared.app.security import hash_password, verify_password, create_access_token, decode_token
-from shared.app.models import UserRole
+from shared.app.security import hash_password, verify_password, create_session_token
 
 
 def test_password_hash_and_verify():
@@ -19,10 +18,7 @@ def test_password_hash_and_verify():
     assert verify_password("wrong-password", hashed) is False
 
 
-def test_jwt_create_and_decode():
-    token = create_access_token(user_id=1, email="user@example.com", role=UserRole.VISITOR)
-    data = decode_token(token)
-    assert data.user_id == 1
-    assert data.email == "user@example.com"
-    assert data.role == UserRole.VISITOR
-    assert data.exp > 0
+def test_session_tokens_are_unique_and_opaque():
+    tokens = {create_session_token() for _ in range(50)}
+    assert len(tokens) == 50
+    assert all(len(token) >= 32 for token in tokens)

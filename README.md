@@ -9,25 +9,49 @@
 - **Python 3.11+**
 - **FastAPI** (async/await)
 - **PostgreSQL** + **SQLAlchemy 2.0 (async)** + asyncpg
-- **Redis** (aioredis/redis.asyncio) для сессий
+- **Redis** (redis.asyncio) для сессий и временных кодов
 - **SMTP Yandex** (aiosmtplib) для отправки email
+- **httpx** для синхронных межсервисных REST-вызовов
 - **Docker / Docker Compose**
 - **Pytest + httpx** для тестов
 
-## Архитектура (по схеме/заданию)
+## Архитектура
 
-Компоненты:
-- **Auth Controller / Auth Service** (`auth_service`) — REST API для login/logout/refresh/session validation.
-- **Session Token Service** (`auth_service/app/services/session_service.py`) — работа с Redis (`SETEX`, `GET`, `DEL`), методы `createSession`, `validateToken`.
-- **Account Service** (`account_service/app/services/account_service.py`) — бизнес-логика аккаунтов (`authenticate`, `register`, `findByEmail`, `save/update`).
-- **Account Repository** (`account_service/app/repositories/account_repository.py`) — доступ к PostgreSQL (`SELECT/INSERT/UPDATE` через SQLAlchemy 2.0).
-- **Email Adapter ACL** (`shared/app/email_adapter.py`, `notification_service/app/email_adapter.py`) — изоляция SMTP-интеграции, метод `sendVerificationCode(email, code)`.
-- **Notification Service** (`notification_service`) — отдельный микросервис для отправки писем через Yandex SMTP.
+Три независимых микросервиса, общающихся по HTTP. Каждый сервис владеет
+своими данными; прямого доступа к чужим хранилищам нет.
 
-Роли:
-- **Visitor** — регистрация, логин, сброс пароля.
-- **Participant** — логин, просмотр профиля (`GET /account/profile`), обновление профиля (`PUT /account/profile`).
-- **Support** — админский сброс пароля (`POST /account/admin/reset-password`).
+### Сервисы и владение данными
+
+- **Auth Service** (`auth_service`, порт 8001)
+  - **Auth Controller** (`app/api/auth_routes.py`) — REST для login/logout/refresh/session validation.
+  - **Session Token Service** (`app/services/session_service.py`) — Redis (DB 0): `SETEX`, `GET`, `DEL`, методы `create_session`, `validate_token`.
+  - **Не имеет доступа к PostgreSQL.** Учётные данные проверяет через account_service.
+  - Не отправляет email.
+- **Account Service** (`account_service`, порт 8002)
+  - **Account Service** (`app/services/account_service.py`) — бизнес-логика аккаунтов (register, authenticate, update).
+  - **Account Repository** (`app/repositories/account_repository.py`) — PostgreSQL (таблицы `users`, `contacts`) через SQLAlchemy 2.0.
+  - **Redis DB 1** (`ACCOUNT_REDIS_URL`) — только собственные временные данные (reset-токены, коды верификации).
+  - Письма отправляет **через notification_service**, а не напрямую.
+  - При смене пароля отзывает сессии через auth_service (internal API).
+- **Notification Service** (`notification_service`, порт 8003)
+  - **Email Adapter ACL** (`app/email_adapter.py`) — единственное место интеграции с Yandex SMTP, метод `send_verification_code(email, code)`.
+  - Доступен только для внутренних вызовов (заголовок `X-Internal-Token`).
+
+### Модель токена
+
+Клиент получает **opaque session-токен** (используется как `Bearer`). Токен хранится
+в Redis как `session:{token}`. Другие сервисы валидируют его через
+`POST /internal/introspect` в auth_service. JWT в системе не используется.
+
+## Роли
+
+- **Visitor** — регистрация, логин, запрос сброса пароля.
+- **Participant** — после подтверждения email (авто-переход `visitor -> participant`): логин, `GET/PUT /profile`.
+- **Support** — сброс пароля админом (`POST /admin/reset-password`). Роль создаётся/назначается через CLI:
+  ```bash
+  docker compose exec account-service python -m app.cli create-support \
+    --email support@example.com --password 'StrongPass123!'
+  ```
 
 ## Структура проекта
 
@@ -38,21 +62,24 @@ IdentityCore/
 ├── README.md
 ├── shared/
 │   ├── requirements.txt
+│   ├── pyproject.toml
 │   └── app/
-│       ├── config.py
-│       ├── database.py
-│       ├── redis_client.py
-│       ├── models.py
-│       ├── schemas.py
-│       ├── security.py
-│       ├── exceptions.py
-│       └── email_adapter.py
+│       ├── config.py          # все настройки (URL сервисов, internal token, TTL)
+│       ├── database.py        # async SQLAlchemy (используется account_service)
+│       ├── redis_client.py    # Redis DB 0 (auth_service)
+│       ├── models.py          # User, Contact, UserRole
+│       ├── schemas.py         # Pydantic-схемы + SessionData/InternalCredentials
+│       ├── security.py        # bcrypt + opaque session token
+│       ├── exceptions.py      # HTTP-исключения
+│       └── internal_auth.py   # require_internal_token (X-Internal-Token)
 ├── auth_service/
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   └── app/
 │       ├── main.py
-│       ├── api/auth_routes.py
+│       ├── config.py
+│       ├── api/auth_routes.py         # публичный + internal router
+│       ├── clients/account_client.py  # HTTP -> account_service
 │       └── services/
 │           ├── auth_service.py
 │           └── session_service.py
@@ -61,7 +88,14 @@ IdentityCore/
 │   ├── requirements.txt
 │   └── app/
 │       ├── main.py
-│       ├── api/account_routes.py
+│       ├── redis_client.py            # Redis DB 1
+│       ├── api/
+│       │   ├── account_routes.py
+│       │   ├── internal_routes.py     # /internal/authenticate, /internal/users/{id}
+│       │   └── dependencies.py        # introspection через auth_service
+│       ├── clients/
+│       │   ├── auth_client.py
+│       │   └── notification_client.py
 │       ├── services/account_service.py
 │       └── repositories/account_repository.py
 └── notification_service/
@@ -76,12 +110,11 @@ IdentityCore/
 
 ## Запуск (Docker Compose)
 
-1. Скопируйте переменные окружения:
+1. Скопируйте переменные окружения и заполните SMTP-настройки Yandex (`SMTP_USER`, `SMTP_PASSWORD`):
    ```bash
    cp .env.example .env
    ```
-2. Заполните SMTP-настройки Yandex в `.env` (`SMTP_USER`, `SMTP_PASSWORD`).
-3. Запустите проект:
+2. Запустите проект:
    ```bash
    docker compose up --build
    ```
@@ -96,73 +129,63 @@ IdentityCore/
 ## Основные эндпоинты
 
 ### Auth Service (http://localhost:8001)
-- `POST /auth/login` — вход (email + password), создаёт сессию в Redis и возвращает JWT
-- `POST /auth/logout` — выход (инвалидация сессии)
-- `POST /auth/logout-all` — выход со всех устройств
-- `GET /auth/me` — текущий пользователь по сессии
-- `POST /auth/refresh` — продление сессии
+- `POST /login` — вход (email + password), создаёт сессию в Redis и возвращает session-токен.
+- `POST /logout` — выход (удаление сессии).
+- `POST /logout-all` — выход со всех устройств.
+- `GET /me` — текущий пользователь по сессии (данные берутся из account_service).
+- `POST /refresh` — продление сессии.
 
 ### Account Service (http://localhost:8002)
-- `POST /account/register` — регистрация (Visitor)
-- `GET /account/profile` — профиль текущего пользователя (Participant/любой авторизованный)
-- `PUT /account/profile` — обновление профиля
-- `POST /account/request-password-reset` — запрос сброса пароля
-- `POST /account/confirm-password-reset` — подтверждение сброса пароля
-- `POST /account/admin/reset-password` — сброс пароля админом (роль Support)
-- `POST /account/request-verification` — запрос кода подтверждения email
-- `POST /account/confirm-verification` — подтверждение email кодом
+- `POST /register` — регистрация (Visitor).
+- `GET /profile` — профиль текущего пользователя.
+- `PUT /profile` — обновление профиля.
+- `POST /request-password-reset` — запрос сброса пароля.
+- `POST /confirm-password-reset` — подтверждение сброса пароля.
+- `POST /admin/reset-password` — сброс пароля админом (роль Support).
+- `POST /request-verification` — запрос кода подтверждения email.
+- `POST /confirm-verification` — подтверждение email кодом (повышает Visitor до Participant).
 
-### Notification Service (http://localhost:8003)
-- `POST /notifications/send-verification-code` — отправка кода верификации
-- `POST /notifications/send-password-reset` — отправка письма сброса пароля
-- `POST /notifications/send-password-changed` — уведомление о смене пароля
+### Notification Service (http://localhost:8003, только internal)
+- `POST /notifications/send-verification-code`
+- `POST /notifications/send-password-reset`
+- `POST /notifications/send-password-changed`
 
-## Демонстрация преподавателю (что показать)
+### Внутренние (service-to-service, требуют `X-Internal-Token`)
+- Auth: `POST /internal/introspect`, `POST /internal/sessions/revoke/{user_id}`
+- Account: `POST /internal/authenticate`, `GET /internal/users/{user_id}`
 
-1. **Архитектуру и схему**:
-   - открыть `схема.png` и сопоставить с компонентами в коде (Auth Controller, Session Token Service, Account Service, Account Repository, Email Adapter ACL).
-2. **Docker Compose**:
-   - показать `docker-compose.yml` (Postgres, Redis, 3 сервиса).
-   - запустить `docker compose up --build`.
-   - показать `docker compose ps`.
-3. **Swagger**:
-   - открыть `/docs` для каждого сервиса (8001/8002/8003).
-   - показать контракты эндпоинтов и схемы запросов/ответов.
-4. **Сценарий аутентификации**:
-   - зарегистрировать пользователя (`POST /account/register`).
-   - залогиниться (`POST /auth/login`) и получить токен.
-   - вызвать `GET /account/profile` и `PUT /account/profile` с Bearer token.
-5. **Роли и права**:
-   - показать, что `POST /account/admin/reset-password` доступен только роли `support`.
-   - (для демо можно создать support-пользователя вручную в БД или через SQL).
-6. **Redis-сессии**:
-   - показать создание/проверку/удаление сессии (login/logout) и объяснить использование `SETEX`, `GET`, `DEL`.
-7. **SMTP (Yandex)**:
-   - показать конфиг в `.env` и код `Email Adapter ACL`.
-   - выполнить запрос на отправку verification/reset (если SMTP настроен реально, придёт письмо).
-8. **Код и слои**:
-   - показать разделение на Controller/API -> Service -> Repository -> ACL.
-   - показать async SQLAlchemy 2.0, Pydantic v2, type hints.
+## Переменные окружения
+
+| Переменная | Назначение |
+|---|---|
+| `DATABASE_URL` | PostgreSQL (account_service) |
+| `REDIS_URL` | Redis DB 0 — сессии (auth_service) |
+| `ACCOUNT_REDIS_URL` | Redis DB 1 — коды/токены (account_service) |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | Время жизни сессии (единый источник TTL) |
+| `INTERNAL_API_TOKEN` | Общий секрет для внутренних вызовов |
+| `AUTH_SERVICE_URL` / `ACCOUNT_SERVICE_URL` / `NOTIFICATION_SERVICE_URL` | Внутренние адреса сервисов |
+| `FRONTEND_URL` | База для ссылки сброса пароля |
+| `SMTP_*` | Yandex SMTP (только notification_service) |
+
+## Сценарии
+
+1. **Регистрация:** SPA → account_service `/register` → Repository (PostgreSQL) → notification_service (код) → SMTP. Создаётся `users` + `contacts`.
+2. **Вход:** SPA → auth_service `/login` → account_service `/internal/authenticate` → при успехе Session Token Service сохраняет сессию в Redis и возвращает токен.
+3. **Профиль:** SPA → account_service `/profile` с токеном → account_service проверяет токен через auth_service `/internal/introspect` (Redis) → Repository.
 
 ## Полезные команды
 
 ```bash
-# Запуск
 docker compose up --build
-
-# Остановка
 docker compose down
-
-# Логи
 docker compose logs -f auth-service
 docker compose logs -f account-service
 docker compose logs -f notification-service
-
-# Проверка контейнеров
 docker compose ps
 ```
 
 ## Примечание по SMTP
 
-Для Yandex нужен пароль приложения (не обычный пароль аккаунта). Порт 465, SSL включён. 
-Если SMTP не настроен, эндпоинты регистрации/сброса могут вернуть ошибку при попытке отправки письма. Для локальной демонстрации без реальной отправки можно временно замокать адаптер или использовать тестовый SMTP.
+Для Yandex нужен пароль приложения (не обычный пароль аккаунта). Порт 465, SSL включён.
+Если SMTP не настроен, регистрация всё равно создаст пользователя, но письмо с кодом
+не уйдёт — код можно запросить повторно через `/request-verification`.

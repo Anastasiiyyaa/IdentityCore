@@ -2,7 +2,7 @@
 from email.message import EmailMessage
 import aiosmtplib
 from shared.app.config import get_settings
-from shared.app.exceptions import ValidationError
+from shared.app.exceptions import ServiceUnavailableError
 
 
 settings = get_settings()
@@ -35,8 +35,8 @@ class EmailAdapterACL:
                 password=self.password,
                 use_tls=self.use_ssl,
             )
-        except aiosmtplib.SMTPException as e:
-            raise ValidationError(f"Failed to send email: {str(e)}")
+        except (aiosmtplib.SMTPException, OSError) as e:
+            raise ServiceUnavailableError(f"Failed to send email: {str(e)}")
 
     async def send_verification_code(self, email: str, code: str) -> None:
         """Send verification code to email."""
@@ -46,7 +46,7 @@ class EmailAdapterACL:
             <body>
                 <h2>Email Verification</h2>
                 <p>Your verification code is: <strong>{code}</strong></p>
-                <p>This code will expire in 15 minutes.</p>
+                <p>This code is single-use and will expire in 15 minutes.</p>
                 <p>If you didn't request this, please ignore this email.</p>
             </body>
         </html>
