@@ -137,6 +137,16 @@ IdentityCore/
 - Auth: `POST /internal/introspect`, `POST /internal/sessions/revoke/{user_id}`
 - Account: `POST /internal/authenticate`, `GET /internal/users/{user_id}`
 
+### Исключения
+- AuthenticationError	401 + WWW-Authenticate: Bearer
+- AuthorizationError	403
+- NotFoundError	404
+- ConflictError	409
+- ValidationError	422
+- TokenError	401 + WWW-Authenticate: Bearer
+- ServiceUnavailableError	503
+- UpstreamServiceError	502
+
 ## Переменные окружения
 
 | Переменная | Назначение |
