@@ -20,6 +20,8 @@
 Три независимых микросервиса, общающихся по HTTP. Каждый сервис владеет
 своими данными; прямого доступа к чужим хранилищам нет.
 
+<img width="1320" height="727" alt="схема" src="https://github.com/user-attachments/assets/ff41c087-d1fc-49a9-b67f-a28bece92cd7" />
+
 ### Сервисы и владение данными
 
 - **Auth Service** (`auth_service`, порт 8001)
@@ -57,56 +59,37 @@
 
 ```text
 IdentityCore/
-├── docker-compose.yml
-├── .env.example
-├── README.md
-├── shared/
-│   ├── requirements.txt
-│   ├── pyproject.toml
-│   └── app/
-│       ├── config.py          # все настройки (URL сервисов, internal token, TTL)
-│       ├── database.py        # async SQLAlchemy (используется account_service)
-│       ├── redis_client.py    # Redis DB 0 (auth_service)
-│       ├── models.py          # User, Contact, UserRole
-│       ├── schemas.py         # Pydantic-схемы + SessionData/InternalCredentials
-│       ├── security.py        # bcrypt + opaque session token
-│       ├── exceptions.py      # HTTP-исключения
-│       └── internal_auth.py   # require_internal_token (X-Internal-Token)
-├── auth_service/
-│   ├── Dockerfile
-│   ├── requirements.txt
-│   └── app/
-│       ├── main.py
-│       ├── config.py
-│       ├── api/auth_routes.py         # публичный + internal router
-│       ├── clients/account_client.py  # HTTP -> account_service
-│       └── services/
-│           ├── auth_service.py
-│           └── session_service.py
-├── account_service/
-│   ├── Dockerfile
-│   ├── requirements.txt
-│   └── app/
-│       ├── main.py
-│       ├── redis_client.py            # Redis DB 1
-│       ├── api/
-│       │   ├── account_routes.py
-│       │   ├── internal_routes.py     # /internal/authenticate, /internal/users/{id}
-│       │   └── dependencies.py        # introspection через auth_service
-│       ├── clients/
-│       │   ├── auth_client.py
-│       │   └── notification_client.py
-│       ├── services/account_service.py
-│       └── repositories/account_repository.py
-└── notification_service/
-    ├── Dockerfile
-    ├── requirements.txt
-    └── app/
-        ├── main.py
-        ├── routes.py
-        ├── schemas.py
-        └── email_adapter.py
+├── auth_service/auth_app/
+│   ├── api/auth_routes.py          ← Auth Controller (публичные эндпоинты)
+│   ├── services/
+│   │   ├── auth_service.py         ← Auth Service (оркестрация login/logout)
+│   │   └── session_service.py      ← Session Token Service (Redis: SETEX/GET/DEL)
+│   └── clients/account_client.py   ← HTTP-клиент к Account Service
+│
+├── account_service/account_app/
+│   ├── api/account_routes.py       ← Account Controller (регистрация, профиль, reset)
+│   ├── services/account_service.py ← Account Service (бизнес-логика, вызовы ACL)
+│   ├── repositories/
+│   │   └── account_repository.py   ← Account Repository (SQL: SELECT/INSERT/UPDATE)
+│   └── clients/
+│       ├── notification_client.py  ← HTTP-клиент к Notification Service (ACL)
+│       └── auth_client.py          ← HTTP-клиент к Auth Service (revoke sessions)
+│
+├── notification_service/notification_app/
+│   ├── email_adapter.py            ← Email Adapter ACL (SMTP Яндекс)
+│   └── routes.py                   ← Internal API для отправки писем
+│
+├── shared/app/
+│   ├── models.py                   ← User, Contact (PostgreSQL таблицы)
+│   ├── schemas.py                  ← Pydantic схемы (Request/Response)
+│   ├── database.py                 ← SQLAlchemy 2.0 async engine
+│   ├── redis_client.py             ← Redis connection pool
+│   ├── security.py                 ← bcrypt, JWT, session tokens
+│   └── exceptions.py               ← HTTPException обёртки
+│
+└── docker-compose.yml              ← Postgres, Redis, 3 сервиса
 ```
+
 
 ## Запуск (Docker Compose)
 
